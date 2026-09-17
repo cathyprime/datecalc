@@ -1,13 +1,35 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
-    b.installArtifact(b.addExecutable(.{
+    const target = b.standardTargetOptions(.{});
+
+    const win32 = b.addTranslateC(.{
+        .root_source_file = b.addWriteFiles().add("win32.h",
+            \\#define WIN32_LEAN_AND_MEAN
+            \\#include <windows.h>
+            \\#include <tlhelp32.h>
+        ),
+        .target = target,
+        .optimize = .ReleaseFast
+    }).createModule();
+
+    const ww_mod = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseFast }),
+        .strip = true,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "win32", .module = win32 }
+        }
+    });
+    ww_mod.linkSystemLibrary("kernel32", .{});
+    ww_mod.linkSystemLibrary("user32", .{});
+
+    const exe = b.addExecutable(.{
         .name = "ww",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
-            .target = b.standardTargetOptions(.{}),
-            .optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseFast }),
-            .strip = true
-        })
-    }));
+        .root_module = ww_mod
+    });
+    exe.subsystem = .windows;
+    b.installArtifact(exe);
 }
