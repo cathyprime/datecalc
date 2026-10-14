@@ -13,7 +13,7 @@ pub fn build(b: *std.Build) void {
         .optimize = .ReleaseFast
     }).createModule();
 
-    const ww_mod = b.createModule(.{
+    const datecalc_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseFast }),
@@ -23,12 +23,12 @@ pub fn build(b: *std.Build) void {
             .{ .name = "win32", .module = win32 }
         }
     });
-    ww_mod.linkSystemLibrary("kernel32", .{});
-    ww_mod.linkSystemLibrary("user32", .{});
+    datecalc_mod.linkSystemLibrary("kernel32", .{});
+    datecalc_mod.linkSystemLibrary("user32", .{});
 
     const exe = b.addExecutable(.{
-        .name = "ww",
-        .root_module = ww_mod
+        .name = "datecalc",
+        .root_module = datecalc_mod
     });
     exe.subsystem = .windows;
     b.installArtifact(exe);
