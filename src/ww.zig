@@ -1,5 +1,9 @@
 const std = @import("std");
-const win32 = @import("win32");
+const date = @import("date.zig");
+
+const Date = date.Date;
+const daysFromCivil = date.daysFromCivil;
+const civilFromDays = date.civilFromDays;
 
 pub const Error = error{
     InvalidOffset,
@@ -7,7 +11,7 @@ pub const Error = error{
     DuplicateOffset,
     DuplicateDay,
     BufferTooSmall,
-    OutOfMemory
+    OutOfMemory,
 };
 
 pub fn parse(buf: []u8, allocator: std.mem.Allocator, args: std.process.Args) Error![]const u8 {
@@ -49,14 +53,8 @@ pub fn parse(buf: []u8, allocator: std.mem.Allocator, args: std.process.Args) Er
         }
     }
 
-    var local_time: win32.SYSTEMTIME = undefined;
-    win32.GetLocalTime(&local_time);
-
-    const current_days = daysFromCivil(
-        @intCast(local_time.wYear),
-        @intCast(local_time.wMonth),
-        @intCast(local_time.wDay),
-    );
+    const today = date.today();
+    const current_days = daysFromCivil(today.year, today.month, today.day);
 
     const target_days = current_days + @as(i64, offset) * 7;
     const target_date = civilFromDays(target_days);
@@ -75,8 +73,8 @@ pub fn parse(buf: []u8, allocator: std.mem.Allocator, args: std.process.Args) Er
 
 fn isOffset(arg: []const u8) bool {
     return std.ascii.isDigit(arg[0]) or
-    arg[0] == '+' or
-    arg[0] == '-';
+        arg[0] == '+' or
+        arg[0] == '-';
 }
 
 fn parseDay(input: []const u8) ?u3 {
@@ -126,19 +124,13 @@ fn daySuffix(day: u3) []const u8 {
     };
 }
 
-const Date = struct {
-    year: i32,
-    month: u8,
-    day: u8,
-};
-
 const IsoWeek = struct {
     year: i32,
     number: u8,
 };
 
-fn isoWeek(date: Date) IsoWeek {
-    const days = daysFromCivil(date.year, date.month, date.day);
+fn isoWeek(value: Date) IsoWeek {
+    const days = daysFromCivil(value.year, value.month, value.day);
     const weekday = isoWeekday(days);
 
     // The ISO week-year is the Gregorian year containing this week's
@@ -160,59 +152,22 @@ fn isoWeekday(days: i64) i64 {
     return @mod(days + 3, 7) + 1;
 }
 
-fn daysFromCivil(year_input: i32, month_input: u8, day_input: u8) i64 {
-    var year: i64 = year_input;
-    const month: i64 = month_input;
-    const day: i64 = day_input;
+test isoWeek {
+    const cases = [_]struct { Date, IsoWeek }{
+        .{ .{ .year = 2026, .month = 10, .day = 14 }, .{ .year = 2026, .number = 42 } },
+        .{ .{ .year = 2021, .month = 1, .day = 3 }, .{ .year = 2020, .number = 53 } },
+        .{ .{ .year = 2024, .month = 12, .day = 30 }, .{ .year = 2025, .number = 1 } },
+        .{ .{ .year = 2026, .month = 1, .day = 1 }, .{ .year = 2026, .number = 1 } },
+    };
 
-    year -= if (month <= 2) 1 else 0;
-
-    const era = @divFloor(year, 400);
-    const year_of_era = year - era * 400;
-    const adjusted_month = month + if (month > 2) @as(i64, -3) else 9;
-
-    const day_of_year = @divFloor(153 * adjusted_month + 2, 5) + day - 1;
-
-    const day_of_era =
-        year_of_era * 365 +
-        @divFloor(year_of_era, 4) -
-        @divFloor(year_of_era, 100) +
-        day_of_year;
-
-    return era * 146097 + day_of_era - 719468;
+    for (cases) |case| {
+        try std.testing.expectEqual(case[1], isoWeek(case[0]));
+    }
 }
 
-fn civilFromDays(days_input: i64) Date {
-    const days = days_input + 719468;
-    const era = @divFloor(days, 146097);
-    const day_of_era = days - era * 146097;
-
-    const year_of_era = @divFloor(
-        day_of_era -
-        @divFloor(day_of_era, 1460) +
-        @divFloor(day_of_era, 36524) -
-        @divFloor(day_of_era, 146096),
-        365,
-    );
-
-    var year = year_of_era + era * 400;
-
-    const day_of_year =
-        day_of_era -
-        (365 * year_of_era +
-        @divFloor(year_of_era, 4) -
-        @divFloor(year_of_era, 100));
-
-    const month_prime = @divFloor(5 * day_of_year + 2, 153);
-    const day = day_of_year - @divFloor(153 * month_prime + 2, 5) + 1;
-
-    const month = month_prime + if (month_prime < 10) @as(i64, 3) else -9;
-
-    year += if (month <= 2) 1 else 0;
-
-    return .{
-        .year = @intCast(year),
-        .month = @intCast(month),
-        .day = @intCast(day),
-    };
+test parseDay {
+    try std.testing.expectEqual(@as(?u3, 1), parseDay("mon"));
+    try std.testing.expectEqual(@as(?u3, 4), parseDay("TH"));
+    try std.testing.expectEqual(@as(?u3, null), parseDay("t"));
+    try std.testing.expectEqual(@as(?u3, null), parseDay("mondays"));
 }
