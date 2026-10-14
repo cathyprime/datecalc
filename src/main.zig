@@ -42,7 +42,7 @@ pub fn main(init: std.process.Init) void {
                 "Parent process not found",
             );
 
-    if (builtin.mode == .Debug) {
+    if (builtin.mode == .debug) {
         var args = std.process.Args.Iterator.initAllocator(
             init.minimal.args,
             init.gpa,
