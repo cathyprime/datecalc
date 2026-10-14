@@ -52,11 +52,37 @@ pub fn main(init: std.process.Init) void {
 
         _ = args.skip();
 
-        if (args.next()) |arg| {
-            if (std.mem.eql(u8, arg, "--parent")) {
-                showParent(parent_name);
-                return;
+        var arg_buf: std.ArrayList(u8) = .empty;
+        defer arg_buf.deinit(init.gpa);
+
+        var print_args: bool = false;
+        while (args.next()) |arg| {
+            arg_buf.appendSlice(init.gpa, arg) catch unreachable;
+            arg_buf.append(init.gpa, ';') catch unreachable;
+
+            var tokens = std.mem.tokenizeAny(u8, arg, " \t\r\n");
+            while (tokens.next()) |token| {
+                if (std.mem.eql(u8, token, "--parent")) {
+                    showParent(parent_name);
+                    return;
+                }
+                if (std.mem.eql(u8, token, "--show-args")) {
+                    print_args = true;
+                }
             }
+        }
+        if (print_args) {
+            var utf16 = std.unicode.utf8ToUtf16LeAlloc(
+                init.gpa,
+                arg_buf.items,
+            ) catch unreachable;
+
+            utf16 = init.gpa.realloc(utf16, utf16.len + 1) catch unreachable;
+            defer init.gpa.free(utf16);
+
+            utf16[utf16.len - 1] = 0;
+            showParent(utf16[0 .. utf16.len - 1 :0].ptr);
+            return;
         }
     }
 

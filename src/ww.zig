@@ -26,28 +26,26 @@ pub fn parse(buf: []u8, allocator: std.mem.Allocator, args: std.process.Args) Er
     _ = iterator.skip();
 
     while (iterator.next()) |arg_z| {
-        const arg: []const u8 = arg_z;
+        var tokens = std.mem.tokenizeAny(u8, arg_z, " \t\r\n");
 
-        if (arg.len == 0) {
-            continue;
-        }
+        while (tokens.next()) |arg| {
+            if (isOffset(arg)) {
+                if (offset_seen) {
+                    return error.DuplicateOffset;
+                }
 
-        if (isOffset(arg)) {
-            if (offset_seen) {
-                return error.DuplicateOffset;
+                offset = std.fmt.parseInt(i32, arg, 10) catch
+                    return error.InvalidOffset;
+
+                offset_seen = true;
+            } else {
+                if (day != null) {
+                    return error.DuplicateDay;
+                }
+
+                day = parseDay(arg) orelse
+                    return error.InvalidDay;
             }
-
-            offset = std.fmt.parseInt(i32, arg, 10) catch
-                return error.InvalidOffset;
-
-            offset_seen = true;
-        } else {
-            if (day != null) {
-                return error.DuplicateDay;
-            }
-
-            day = parseDay(arg) orelse
-                return error.InvalidDay;
         }
     }
 
